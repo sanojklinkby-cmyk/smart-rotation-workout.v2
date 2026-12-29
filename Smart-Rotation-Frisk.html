@@ -1,0 +1,154 @@
+<!doctype html><html lang="da"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Smart Rotation</title><style>*{box-sizing:border-box}body{margin:0;background:#101217;color:#eef0f5;font:16px system-ui}main{max-width:780px;margin:auto;padding:20px}h1{margin-bottom:4px}small,p{color:#aab1bf}nav{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0}button,input{font:inherit;border:1px solid #414957;border-radius:9px;padding:12px;background:#222731;color:inherit}button{cursor:pointer}button.active{background:#a9ef72;color:#14200c;border-color:#a9ef72}article{background:#1a1e26;border:1px solid #303642;border-radius:14px;padding:16px;margin:12px 0}header,.row{display:flex;align-items:center;gap:8px;justify-content:space-between}h2{font-size:19px;margin:6px 0 14px}label{display:block;flex:1;min-width:0;color:#aab1bf;font-size:13px}input{width:100%;margin-top:5px;font-size:16px}.row{align-items:end}footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:24px}details{margin-top:12px}summary{cursor:pointer;color:#aab1bf}li{margin:6px 0}#status{color:#a9ef72}button:disabled{opacity:.5}@media(max-width:480px){main{padding:12px}nav{gap:4px}nav button{padding:12px 0;flex:1;font-size:14px}article{padding:12px}footer button{font-size:14px;padding:10px}} 
+.passes{display:flex;gap:8px;margin:14px 0 0}
+.passes label{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;background:#222731;border:1px solid #414957;border-radius:9px;font-size:15px;cursor:pointer;color:#eef0f5}
+.passes input{accent-color:#a9ef72;width:21px;height:21px;margin:0;cursor:pointer}
+.passes label:has(:checked){color:#b4fa80;border-color:#82b961;background:#213322}
+.rank{display:block;color:#a9ef72;font-size:14px;font-weight:650;margin-top:10px}
+.rank[hidden]{display:none}
+.rank input{border-color:#82b961;display:block}
+.passes label:has(input:disabled){opacity:.42;cursor:default}
+.passes input:disabled{cursor:default}
+
+h2{overflow-wrap:anywhere}
+nav button.edit{flex:0 0 44px;font-size:21px;padding:5px;color:#a9ef72}
+.rank .row{align-items:flex-end}
+.rank label{color:#a9ef72}
+.rank button,.done{background:#a9ef72;color:#14200c;font-weight:650;min-height:46px}
+.names label{display:block;margin-top:12px}
+.names input{color:#eef0f5}
+.editorTop{position:sticky;top:0;background:#101217;padding:10px 0}
+</style><main><small>JONAS / TRAINING LOG</small><h1>Smart Rotation</h1><p id="status">Klar</p><nav id="nav"></nav><section id="content"></section><footer><button id="export">Eksportér backup</button><button id="import">Importér backup</button><input type="file" id="file" accept=".json" hidden style="display:none"></footer><p>Data gemmes i denne browsers lokale lager, hvis browseren tillader det. Brug backup ved skift af enhed eller browser.</p></main><script>
+const groups=[['Bryst',['Bench press','Chest press','DB bench press'],3,'6-8'],['Øvre bryst',['Incline DB press','Incline Smith press','Incline machine press'],3,'8-12'],['Bryst isolation',['Pec deck','Cable flyes','DB flyes'],2,'10-15'],['Skulderpres',['DB shoulder press','Military press','Machine shoulder press'],2,'8-12'],['Sideskulder',['Cable lateral raises','DB lateral raises','Machine lateral raises'],3,'12-15'],['Triceps overhead',['Overhead cable extension','Skull crushers','Single arm overhead cable'],2,'10-15'],['Triceps pushdown',['Rope pushdown','Straight bar pushdown','V-bar pushdown'],2,'10-15'],['Rygbredde',['Lat pulldown','Machine pulldown','Neutral grip pulldown'],3,'8-12'],['Rygtykkelse',['Seated cable row','T-bar machine row','Wide grip cable row'],3,'8-12'],['Lats',['Single arm cable row','Machine lat row','Cable pullover'],2,'10-12'],['Bagskulder',['Reverse pec deck','Cable rear delt flyes','Face pulls'],3,'12-15'],['Biceps',['Bayesian cable curl','Incline DB curl','Preacher curl'],3,'8-12'],['Brachialis',['DB hammer curl','Rope hammer curl','Cross body hammer curl'],3,'10-12'],['Crunch',['Cable crunch'],3,'10-15'],['Benløft',['Hanging leg raises'],3,'10-15'],['Stabilitet',['Weighted plank'],2,'30-60 sek.'],['Hovedløft',['Squat','Dødløft'],3,'5-8'],['Lår',['Leg press'],2,'8-12'],['Baglår',['Leg curl'],3,'8-12'],['Forlår',['Leg extension'],3,'8-12'],['Læg',['Calf raises'],3,'10-15']];
+const tabs={Push:[0,1,2,3,4,5,6],Pull:[7,8,9,10,11,12],Ben:[16,17,18,19,20],Abs:[13,14,15]};const key='smart-rotation-frisk-29dec26-v1';let state={rot:{},data:{},history:[],tab:'Push'};try{const saved=localStorage.getItem(key);if(saved){state=JSON.parse(saved);if(state.tab==='Upper')state.tab='Push';document.getElementById('status').textContent='✓ Lokale data indlæst'}}catch(e){document.getElementById('status').textContent='Lokale data kunne ikke indlæses. Åbn din gamle app og eksportér en backup.';throw e};const $=id=>document.getElementById(id);function save(){try{localStorage.setItem(key,JSON.stringify(state));$('status').textContent='✓ Gemt automatisk'}catch(e){$('status').textContent='Lokal lagring utilgængelig – eksportér backup'}}function el(tag,txt,parent){let n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(parent)parent.append(n);return n}function btn(txt,parent,fn){let b=el('button',txt,parent);b.onclick=fn;return b}
+const tabName=t=>t==='Ben'?'Legs':t;
+let editing=false;
+function displayName(ex){return state.names?.[ex]||ex}
+function editNames(){
+ const panel=$('content');
+ panel.replaceChildren();
+ const top=el('header',undefined,panel);
+ top.className='editorTop';
+ el('h2',tabName(state.tab)+' · Øvelser',top);
+ btn('Færdig',top,()=>{editing=false;render()}).className='done';
+ el('p','Navne gemmes automatisk. Vægte og krydser bliver på samme plads. Ryd et navn for at bruge det oprindelige.',panel);
+ for(const i of tabs[state.tab]){
+  const [name,opts]=groups[i];
+  const card=el('article',undefined,panel);
+  card.className='names';
+  el('h2',name,card);
+  opts.forEach((ex,j)=>{
+   const label=el('label',opts.length===1?'Fast øvelse':'Rotation '+'ABC'[j],card);
+   const input=el('input',undefined,label);
+   input.type='text';
+   input.value=displayName(ex);
+   input.placeholder=ex;
+   input.maxLength=80;
+   input.oninput=()=>{
+    state.names??={};
+    const value=input.value.trim();
+    if(value&&value!==ex)state.names[ex]=value;
+    else delete state.names[ex];
+    save();
+   };
+   input.onblur=()=>input.value=displayName(ex);
+  });
+ }
+}
+let fieldReaders=[];function render(){fieldReaders=[]; $('nav').replaceChildren();$('content').replaceChildren();for(const t of Object.keys(tabs)){let b=btn(tabName(t),$('nav'),()=>{state.tab=t;save();render()});if(t===state.tab)b.className='active'}
+const pen=btn('✎',$('nav'),()=>{editing=true;render()});
+pen.className='edit';
+pen.title='Redigér øvelsesnavne';
+pen.ariaLabel=pen.title;
+if(editing){pen.disabled=true;editNames();return;}
+for(const i of tabs[state.tab]){let [name,opts,sets,range]=groups[i];let r=(state.rot[name]||0)%opts.length,ex=opts[r],d=state.data[ex]||(state.data[ex]={weight:'',reps:''});if(ex==='Dødløft')range='4-6';if(state.tab==='Ben'&&i===16)el('p','Skift hovedløft med Rotér.',$('content'));let a=el('article',undefined,$('content')),h=el('header',undefined,a);el('small',name+' · '+(opts.length>1?'Rotation '+ 'ABC'[r]:'Fast øvelse'),h);if(opts.length>1)btn('Rotér ↻',h,()=>{state.rot[name]=(r+1)%opts.length;save();render()});el('h2',displayName(ex),a);el('p',sets+' sæt × '+range,a);let row=el('div',undefined,a);row.className='row';function field(label,k,type){let l=el('label',label,row),inp=el('input',undefined,l);inp.type=type;inp.value=d[k]??'';inp.placeholder=k==='weight'?'kg':'8/8/8';if(type==='number'){inp.type='text';inp.inputMode='decimal'}inp.oninput=()=>{if(k==='weight'){if(!valid(inp,d.weight))return;d.weight=inp.value.replace(',','.');refreshPasses()}else d[k]=inp.value;save()};return inp}let w=field('Vægt (kg)','weight','number');const reps=field('Reps / tid','reps','text');
+fieldReaders.push(()=>{
+ if(w.value.replace(',','.')!==String(d.weight??''))w.oninput();
+ if(reps.value!==String(d.reps??''))reps.oninput();
+});const passes=el('div',undefined,a);
+passes.className='passes';
+
+function valid(input,prior){
+ if(/^\d*(?:[.,]\d*)?$/.test(input.value))return true;
+ input.value=prior||'';
+ return false;
+}
+function weightKey(){
+ return w.value===''?'body':String(Number(w.value.replace(',','.')));
+}
+const checks=[0,1].map(index=>{
+ const label=el('label',undefined,passes);
+ const box=el('input',undefined,label);
+ box.type='checkbox';
+ el('span',(index+1)+'. gang',label);
+ box.onchange=()=>{
+  const flags=[checks[0].checked,checks[0].checked&&checks[1].checked];
+  d.passesByWeight??={};
+  d.passesByWeight[d.rankUp?.from??weightKey()]=flags;
+  if(!flags[1])delete d.rankUp;
+  refreshPasses();
+  save();
+ };
+ return box;
+});
+const rank=el('div',undefined,a);
+rank.className='rank';
+const line=el('div',undefined,rank);
+line.className='row';
+const target=el('input',undefined,el('label','Næste vægt (kg)',line));
+const promote=btn('Rank up',line,()=>{
+ if(promote.disabled)return;
+ w.value=target.value.replace(',','.');
+ d.weight=w.value;
+ refreshPasses();
+ save();
+});
+target.type='text';
+target.inputMode='decimal';
+target.placeholder='Næste vægt i kg';
+target.oninput=()=>{
+ if(!valid(target,d.rankUp?.goal))return;
+ if(target.value) d.rankUp={from:d.rankUp?.from??weightKey(),goal:target.value};
+ else delete d.rankUp;
+ refreshPasses();
+ save();
+};
+function refreshPasses(){
+ const key=weightKey();
+ const plan=d.rankUp;
+ if(plan && key!==plan.from && /[0-9]/.test(plan.goal) && Number(plan.goal.replace(',','.'))===Number(key)){
+  d.passesByWeight??={};
+  delete d.passesByWeight[plan.from];
+  delete d.passesByWeight[key];
+  delete d.rankUp;
+ }
+ const flags=d.passesByWeight?.[d.rankUp?.from??key]||[];
+ checks[0].checked=!!flags[0];
+ checks[1].disabled=!checks[0].checked;
+ checks[1].checked=!!(flags[0]&&flags[1]);
+ rank.hidden=!checks[1].checked;
+ const goal=d.rankUp?.goal||'';
+ const number=Number(goal.replace(',','.'));
+ promote.disabled=rank.hidden||!Number.isFinite(number)||number<=0||number<=Number(d.rankUp?.from||0);
+ if(target.value!==goal)target.value=goal;
+}
+refreshPasses();
+}}
+function exportValue(value){
+ const raw=String(value??'');
+ const num=Number(raw.replace(',','.'));
+ return /^\d+([.,]\d+)?$/.test(raw)&&Number.isFinite(num)?num:raw;
+}
+function makeBackup(){
+ if(!editing)fieldReaders.forEach(read=>read());
+ const backup=JSON.parse(JSON.stringify(state));
+ for(const item of Object.values(backup.data)){
+  item.weight=exportValue(item.weight);
+  item.reps=exportValue(item.reps);
+ }
+ return JSON.stringify(backup,null,2);
+}
+$('export').onclick=()=>{let u=URL.createObjectURL(new Blob([makeBackup()],{type:'application/json'}));let a=document.createElement('a');a.href=u;a.download='smart-rotation-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};$('import').onclick=()=>$('file').click();$('file').onchange=async e=>{try{let s=JSON.parse(await e.target.files[0].text());if(s.tab==='Upper')s.tab='Push';if(!s.rot||!s.data||!Array.isArray(s.history)||!tabs[s.tab])throw Error();if(confirm('Erstat nuværende data med backup?')){for(const item of Object.values(s.data)){
+ if(typeof item.weight==='number')item.weight=String(item.weight);
+ if(typeof item.reps==='number')item.reps=String(item.reps);
+}
+state=s;save();render()}}catch(e){alert('Ugyldig backupfil')}finally{$('file').value=''}};render();</script></html>
